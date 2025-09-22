@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Customer Churn Prediction</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: radial-gradient(circle at top left, #0f0c29, #302b63, #24243e);
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+    }
+
+    h2 {
+      margin: 40px 0 20px;
+      font-size: 32px;
+      background: linear-gradient(to right, #0fffc1, #7e0fff);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    form {
+      background: rgba(255, 255, 255, 0.05);
+      backdrop-filter: blur(8px);
+      border-radius: 16px;
+      padding: 30px 25px;
+      width: 90%;
+      max-width: 400px;
+      box-shadow: 0 0 25px rgba(0, 255, 255, 0.2);
+      display: flex;
+      flex-direction: column;
+    }
+
+    input, select {
+      margin: 12px 0;
+      padding: 10px 12px;
+      border: 1px solid #7e0fff;
+      border-radius: 8px;
+      background-color: #111;
+      color: #0fffc1;
+      font-size: 14px;
+    }
+
+    select {
+      background-color: #111;
+    }
+
+    input::placeholder {
+      color: #888;
+    }
+
+    button {
+      margin-top: 15px;
+      padding: 12px;
+      font-size: 16px;
+      font-weight: bold;
+      color: #fff;
+      background: linear-gradient(135deg, #7e0fff, #0fffc1);
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      box-shadow: 0 0 15px #0fffc1;
+      transition: transform 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    button:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 0 20px #7e0fff, 0 0 40px #0fffc1;
+    }
+
+    #backButton {
+      background: linear-gradient(135deg, #ff416c, #ff4b2b);
+      box-shadow: 0 0 15px #ff416c;
+    }
+
+    #backButton:hover {
+      box-shadow: 0 0 20px #ff4b2b, 0 0 40px #ff416c;
+    }
+
+    canvas {
+      margin-top: 30px;
+      max-width: 230px;
+      max-height: 230px;
+      filter: drop-shadow(0 0 10px #0fffc1);
+    }
+
+    @media (max-width: 500px) {
+      form {
+        padding: 20px;
+      }
+
+      canvas {
+        max-width: 180px;
+        max-height: 180px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <h2>Customer Churn Predictor 🔮</h2>
+
+  <form id="churnForm">
+    <input type="text" placeholder="Customer ID" required>
+    <input type="text" placeholder="Customer Name" required>
+
+    <input type="number" name="Product Price" placeholder="Product Price" required>
+    <input type="number" name="Quantity" placeholder="Quantity" required>
+    <input type="number" name="Total Purchase Amount" placeholder="Total Purchase Amount" required>
+    <input type="number" name="Customer Age" placeholder="Customer Age" required>
+    <input type="number" name="Returns" placeholder="Returns" required>
+
+    <label>Product Category:</label>
+    <select id="productCategory">
+      <option>Books</option>
+      <option>Clothing</option>
+      <option>Electronics</option>
+      <option>Home</option>
+    </select>
+
+    <label>Payment Method:</label>
+    <select id="paymentMethod">
+      <option>Cash</option>
+      <option>Credit Card</option>
+      <option>Crypto</option>
+      <option>PayPal</option>
+    </select>
+
+    <label>Gender:</label>
+    <select id="gender">
+      <option>Female</option>
+      <option>Male</option>
+    </select>
+
+    <button type="submit">Predict</button>
+  </form>
+
+  <canvas id="pieChart" style="display: none;"></canvas>
+  <button onclick="goBack()" id="backButton" style="display: none;">Back</button>
+
+  <script>
+    const form = document.getElementById("churnForm");
+    const chartCanvas = document.getElementById("pieChart");
+    const backButton = document.getElementById("backButton");
+
+    let chart;
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const formData = new FormData(form);
+
+      const data = {
+        'Product Price': parseFloat(formData.get("Product Price")),
+        'Quantity': parseInt(formData.get("Quantity")),
+        'Total Purchase Amount': parseFloat(formData.get("Total Purchase Amount")),
+        'Customer Age': parseInt(formData.get("Customer Age")),
+        'Returns': parseInt(formData.get("Returns")),
+        'Product Category_Books': 0,
+        'Product Category_Clothing': 0,
+        'Product Category_Electronics': 0,
+        'Product Category_Home': 0,
+        'Payment Method_Cash': 0,
+        'Payment Method_Credit Card': 0,
+        'Payment Method_Crypto': 0,
+        'Payment Method_PayPal': 0,
+        'Gender_Female': 0,
+        'Gender_Male': 0
+      };
+
+      data[`Product Category_${document.getElementById("productCategory").value}`] = 1;
+      data[`Payment Method_${document.getElementById("paymentMethod").value}`] = 1;
+      data[`Gender_${document.getElementById("gender").value}`] = 1;
+
+      const response = await fetch("/predict", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data)
+      });
+
+      const result = await response.json();
+
+      chartCanvas.style.display = "block";
+      backButton.style.display = "block";
+      form.style.display = "none";
+
+      if (chart) chart.destroy();
+
+      chart = new Chart(chartCanvas, {
+        type: "doughnut",
+        data: {
+          labels: ["Churn", "Not Churn"],
+          datasets: [{
+            data: [result.probability, 100 - result.probability],
+            backgroundColor: ["#ff4b2b", "#00ffcc"],
+            borderWidth: 1
+          }]
+        },
+        options: {
+          animation: { animateScale: true },
+          plugins: {
+            title: {
+              display: true,
+              text: `Prediction: ${result.prediction === 1 ? "Churn" : "Not Churn"}`,
+              font: { size: 18 }
+            }
+          }
+        }
+      });
+    });
+
+    function goBack() {
+      form.reset();
+      form.style.display = "block";
+      chartCanvas.style.display = "none";
+      backButton.style.display = "none";
+    }
+  </script>
+</body>
+</html>
